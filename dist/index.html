@@ -1,0 +1,706 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Multi-Shot Coverage Calculator</title>
+<style>
+:root{
+  --bg:#12141a; --panel:#1a1d26; --panel2:#222634; --line:#2e3444;
+  --fg:#e6e9f0; --dim:#a3abbd; --acc:#5aa9ff; --onacc:#0b1220; --warn:#ffb545; --warnbg:#2a2113;
+  --bad:#ff6b6b; --badbg:#2a1616; --ok:#57d9a3; --okbg:#13261e;
+}
+@media (prefers-color-scheme: light){
+  :root{
+    --bg:#f2f3f7; --panel:#fff; --panel2:#f4f5f9; --line:#d5d9e3;
+    --fg:#161a22; --dim:#565e70; --acc:#0a6fd6; --onacc:#fff; --warn:#8a5300; --warnbg:#fff4e0;
+    --bad:#c0262d; --badbg:#fdeaea; --ok:#1d7a50; --okbg:#e8f6ef;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:0.875rem/1.45 ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+h1{font-size:1rem;margin:0}
+h2{font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin:0 0 .75rem}
+.bar{position:sticky;top:0;z-index:10;background:var(--panel2);border-bottom:1px solid var(--line);
+  padding:.625rem 1rem;display:flex;gap:1rem;align-items:center;flex-wrap:wrap}
+.bar .sum{font-size:.9375rem;font-weight:600;color:var(--acc);flex:1}
+.wrap{display:grid;grid-template-columns:minmax(20rem,24rem) 1fr;gap:1rem;padding:1rem;align-items:start;max-width:76rem}
+@media(max-width:820px){.wrap{grid-template-columns:1fr} aside{display:contents} #answer,#warnings{order:-1} #answer{margin-bottom:0}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:1rem;margin-bottom:.75rem}
+.field{margin-bottom:1rem}
+.field>label,.field>.lbl{display:block;font-weight:600;margin-bottom:.35rem}
+.hint,.mini{font-size:.75rem;color:var(--dim)}
+.hint{margin-top:.25rem}
+.inline{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+input,button,select{background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:6px;
+  padding:.375rem .5rem;font:inherit;min-height:2.25rem;min-width:0}
+select{width:100%}
+input[type=number]{width:6rem;font-size:1.125rem;font-weight:600;font-variant-numeric:tabular-nums}
+input[type=number].sm{width:5rem;font-size:.9375rem}
+input[type=checkbox]{min-height:auto;accent-color:var(--acc);width:1.1rem;height:1.1rem}
+input[aria-invalid=true]{border-color:var(--bad);box-shadow:0 0 0 1px var(--bad)}
+button{cursor:pointer}
+button:hover{border-color:var(--acc)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.seg{display:flex;flex-wrap:wrap;gap:.375rem}
+.seg button{flex:1 0 4.5rem;display:flex;flex-direction:column;align-items:center;line-height:1.15;padding:.375rem .25rem}
+.seg button small{font-size:.6875rem;color:var(--dim)}
+.seg button[aria-pressed=true]{background:var(--acc);color:var(--onacc);border-color:var(--acc);font-weight:600}
+.seg button[aria-pressed=true] small{color:inherit}
+.seg.unit button{flex:0 0 3.25rem}
+.unit{color:var(--dim)}
+details{border-top:1px solid var(--line);padding-top:.75rem;margin-top:.25rem}
+details+details{margin-top:.75rem}
+summary{cursor:pointer;color:var(--dim)}
+details[open]>summary{margin-bottom:.75rem}
+.grid2{display:grid;grid-template-columns:auto 1fr;gap:.5rem .75rem;align-items:center}
+.grid2 label{color:var(--dim);font-size:.8125rem}
+.btns{display:flex;gap:.5rem;flex-wrap:wrap}
+
+/* answer */
+.answer{border-width:2px}
+.answer.go{border-color:var(--ok)}
+.answer.move{border-color:var(--warn)}
+.verdict{font-size:.8125rem;font-weight:600;display:inline-flex;gap:.35rem;align-items:center;padding:.15rem .5rem;border-radius:999px;margin-bottom:.5rem}
+.go .verdict{background:var(--okbg);color:var(--ok)}
+.move .verdict{background:var(--warnbg);color:var(--warn)}
+.headline{font-size:2rem;font-weight:700;line-height:1.15;margin:0}
+.subline{font-size:1.0625rem;margin:.25rem 0 0;font-variant-numeric:tabular-nums}
+.range{margin:.35rem 0 0;color:var(--dim)}
+.range b,.alt b{color:var(--fg);font-weight:600}
+.alt{margin-top:1rem;padding-top:.75rem;border-top:1px solid var(--line);display:grid;gap:.35rem;color:var(--dim)}
+.alt .bad{color:var(--bad)}
+.orients{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-top:.75rem}
+.orients button{display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:.5rem .75rem;gap:.1rem}
+.orients button small{color:var(--dim);font-size:.75rem}
+.orients button[aria-pressed=true]{border:2px solid var(--acc);padding:calc(.5rem - 1px) calc(.75rem - 1px)}
+.orients b{font-variant-numeric:tabular-nums}
+.orients .fewer{color:var(--ok);font-size:.75rem;font-weight:600}
+.msg{border:1px solid;padding:.5rem .625rem;border-radius:6px;margin-bottom:.5rem;font-size:.8125rem}
+.msg.warn{background:var(--warnbg);border-color:var(--warn);color:var(--warn)}
+.msg.bad{background:var(--badbg);border-color:var(--bad);color:var(--bad)}
+.msg b{margin-right:.25rem}
+
+/* tables */
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th{font-size:.75rem;color:var(--dim);font-weight:500;text-align:right;padding:.3rem .5rem;border-bottom:1px solid var(--line)}
+td{text-align:right;padding:.45rem .5rem;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+td .tag{font-size:.6875rem;border:1px solid var(--line);border-radius:999px;padding:0 .4rem;margin-left:.35rem;color:var(--dim);font-weight:400}
+tr.target td{background:color-mix(in srgb,var(--ok) 12%,transparent);font-weight:600}
+tr.under td:nth-child(3){color:var(--dim)}
+tr.under td:nth-child(3)::after{content:" · low";font-size:.75rem}
+tr.pickable{cursor:pointer}
+tr.pickable:hover td{background:color-mix(in srgb,var(--acc) 8%,transparent)}
+.linkbtn{background:none;border:none;color:var(--acc);text-decoration:underline;padding:0;min-height:auto;font:inherit}
+table.kv td:first-child{color:var(--dim);font-size:.8125rem}
+table.kv td:last-child{font-weight:600}
+
+/* grid diagram */
+svg{display:block;width:100%;height:auto;max-height:18rem;margin-top:1rem;background:var(--panel2);border-radius:8px;border:1px solid var(--line)}
+svg .subj{fill:none;stroke:var(--ok);stroke-width:2}
+svg .tile{fill:color-mix(in srgb,var(--acc) 14%,transparent);stroke:var(--acc);stroke-width:1}
+svg .aim{stroke:var(--warn);stroke-width:1.5}
+svg .lbl{fill:var(--warn);font:11px monospace}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <h1>Multi-Shot Coverage</h1>
+  <div class="sum" id="summary" role="status">—</div>
+  <button id="reset" title="Restore default values">Reset</button>
+</header>
+
+<div class="wrap">
+<!-- ============ INPUTS ============ -->
+<main>
+  <section class="card" aria-labelledby="hSubj">
+    <h2 id="hSubj">Subject</h2>
+    <div class="inline">
+      <input type="number" id="subjW" value="120" min="0" step="0.1" aria-label="Subject width" inputmode="decimal">
+      <span class="unit">×</span>
+      <input type="number" id="subjH" value="90" min="0" step="0.1" aria-label="Subject height" inputmode="decimal">
+      <div class="seg unit" role="group" aria-label="Subject units">
+        <button data-seg="subjUnit" data-val="cm">cm</button><button data-seg="subjUnit" data-val="in">in</button>
+      </div>
+    </div>
+    <div class="hint">Width × height</div>
+  </section>
+
+  <section class="card" aria-labelledby="hPlan">
+    <h2 id="hPlan">Plan</h2>
+    <div class="field">
+      <label for="dist">How far can you be?</label>
+      <div class="inline">
+        <input type="number" id="dist" value="1" min="0" step="0.05" inputmode="decimal">
+        <div class="seg unit" role="group" aria-label="Distance units">
+          <button data-seg="distUnit" data-val="m">m</button><button data-seg="distUnit" data-val="ft">ft</button>
+        </div>
+      </div>
+      <div class="hint">Subject to the camera's sensor-plane mark.</div>
+    </div>
+
+    <div class="field">
+      <span class="lbl" id="lblNeed">PPI you need</span>
+      <div class="seg" role="group" aria-labelledby="lblNeed" id="ppiChips">
+        <button data-ppi="150">150<small>web</small></button>
+        <button data-ppi="300">300<small>print</small></button>
+        <button data-ppi="450">450<small>analysis</small></button>
+        <button data-ppi="600">600<small>archival</small></button>
+      </div>
+      <div class="inline" style="margin-top:.5rem">
+        <input type="number" id="ppi" value="450" min="1" step="10" aria-label="PPI you need" inputmode="decimal"><span class="unit" id="ppiUnit">PPI</span>
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="focal">Lens</label>
+      <div class="inline"><input type="number" id="focal" value="50" min="1" step="1" list="focalList" inputmode="decimal"><span class="unit">mm</span></div>
+      <datalist id="focalList"></datalist>
+    </div>
+
+    <details id="moreOpts">
+      <summary>More options</summary>
+      <div class="field">
+        <label for="minFocus">Lens minimum focus</label>
+        <div class="inline"><input type="number" id="minFocus" class="sm" value="0.45" min="0" step="0.05" inputmode="decimal"><span class="unit distU">m</span></div>
+      </div>
+      <div class="field">
+        <label for="lenses">Your lenses</label>
+        <input type="text" id="lenses" value="24, 35, 50, 85, 105, 120, 200" placeholder="e.g. 24-70, 105, 120" style="width:100%">
+        <div class="hint">Focal lengths in mm, comma separated, zooms as 24-70. Used when you can't get closer.</div>
+      </div>
+      <div class="field" style="margin-bottom:0">
+        <label class="inline" style="font-weight:600"><input type="checkbox" id="usePrint"> Set PPI from a print size</label>
+        <div id="printBox" class="grid2" style="margin-top:.5rem">
+          <label for="printW">Print width</label><div class="inline"><input type="number" id="printW" class="sm" value="120" min="0" step="0.1"><span class="unit subjU">cm</span></div>
+          <label for="printH">Print height</label><div class="inline"><input type="number" id="printH" class="sm" value="90" min="0" step="0.1"><span class="unit subjU">cm</span></div>
+          <label for="printPpi">Print PPI</label><input type="number" id="printPpi" class="sm" value="300" min="1" step="10">
+        </div>
+        <p class="hint" id="printRatio"></p>
+      </div>
+    </details>
+  </section>
+
+  <section class="card" aria-labelledby="hCam">
+    <h2 id="hCam">Camera</h2>
+    <div class="field">
+      <label for="camPreset">Body</label>
+      <select id="camPreset"></select>
+      <div class="hint" id="camSpec"></div>
+    </div>
+    <div class="field">
+      <span class="lbl" id="lblOr">Orientation</span>
+      <div class="seg" role="group" aria-labelledby="lblOr">
+        <button data-seg="orient" data-val="landscape">Landscape</button><button data-seg="orient" data-val="portrait">Portrait</button>
+      </div>
+    </div>
+    <div class="field">
+      <label for="ov">Overlap</label>
+      <div class="inline"><input type="number" id="ov" class="sm" value="30" min="0" max="80" step="5"><span class="unit">%</span></div>
+    </div>
+    <details id="sensorBox">
+      <summary>Sensor and presets</summary>
+      <div class="grid2">
+        <label for="sensorW">Sensor width</label><div class="inline"><input type="number" id="sensorW" class="sm" value="35.9" min="0" step="0.1"><span class="unit">mm</span></div>
+        <label for="sensorH">Sensor height</label><div class="inline"><input type="number" id="sensorH" class="sm" value="23.9" min="0" step="0.1"><span class="unit">mm</span></div>
+        <label for="resW">Pixels wide</label><div class="inline"><input type="number" id="resW" class="sm" value="8256" min="1" step="1"><span class="unit">px</span></div>
+        <label for="resH">Pixels high</label><div class="inline"><input type="number" id="resH" class="sm" value="5504" min="1" step="1"><span class="unit">px</span></div>
+      </div>
+      <div class="btns" style="margin-top:.75rem">
+        <input type="text" id="presetName" placeholder="Preset name" aria-label="Preset name" style="flex:1">
+        <button id="savePreset">Save</button>
+        <button id="delPreset" disabled>Delete</button>
+      </div>
+      <p class="hint">A preset saves this body, lens and minimum focus.</p>
+    </details>
+  </section>
+</main>
+
+<!-- ============ RESULTS ============ -->
+<aside aria-label="Results">
+  <section class="card answer" id="answer" aria-live="polite">
+    <span class="verdict" id="verdict"></span>
+    <p class="headline" id="headline">—</p>
+    <p class="subline" id="subline"></p>
+    <p class="range" id="range"></p>
+    <div class="orients" role="group" aria-label="Orientation" id="orients"></div>
+    <div class="alt" id="alt"></div>
+    <div id="svgBox"></div>
+  </section>
+  <div id="warnings"></div>
+
+  <section class="card" aria-labelledby="hLadder">
+    <h2 id="hLadder">Shot options</h2>
+    <table id="ladder"></table>
+    <p class="mini">Each row: the closest you can get before the shot count goes up, so the most PPI for those shots. Click a row to plan from there.</p>
+  </section>
+
+  <section class="card" aria-labelledby="hDet">
+    <h2 id="hDet">Details</h2>
+    <table class="kv">
+      <tr><td>Distance</td><td id="rDist">—</td></tr>
+      <tr><td>Lens</td><td id="rFocal">—</td></tr>
+      <tr><td>PPI at subject</td><td id="rPpi">—</td></tr>
+      <tr><td>Magnification</td><td id="rMag">—</td></tr>
+      <tr><td>Frame</td><td id="rCov">—</td></tr>
+      <tr><td>Step (H × V)</td><td id="rStep">—</td></tr>
+      <tr><td>Stitched (approx)</td><td id="rPx">—</td></tr>
+      <tr><td id="rPrintLbl">Print size</td><td id="rPrint">—</td></tr>
+      <tr><td>Raw captured</td><td id="rTotal">—</td></tr>
+    </table>
+    <p class="mini">For the plan shown above. Stitched size ignores stitch crop, distortion correction and alignment error.</p>
+    <div class="btns"><button id="csv">Export CSV</button><button id="printMap">Print map</button></div>
+  </section>
+</aside>
+</div>
+
+<script>
+const CM_IN = 2.54, FT_MM = 304.8;
+const CAMERAS = [
+  {n:"Nikon D850",              sw:35.9, sh:23.9, rw:8256,  rh:5504},
+  {n:"Nikon Z8 / Z9",           sw:35.9, sh:23.9, rw:8256,  rh:5504},
+  {n:"Nikon Z6 III",            sw:35.9, sh:23.9, rw:6048,  rh:4032},
+  {n:"Nikon D500 (APS-C)",      sw:23.5, sh:15.7, rw:5568,  rh:3712},
+  {n:"Sony A7R V",              sw:35.7, sh:23.8, rw:9504,  rh:6336},
+  {n:"Sony A7 IV",              sw:35.9, sh:23.9, rw:7008,  rh:4672},
+  {n:"Canon EOS R5",            sw:36.0, sh:24.0, rw:8192,  rh:5464},
+  {n:"Canon EOS R5 Mark II",    sw:36.0, sh:24.0, rw:8192,  rh:5464},
+  {n:"Fujifilm GFX100 II",      sw:43.8, sh:32.9, rw:11648, rh:8736},
+  {n:"Phase One IQ4 150MP",     sw:53.4, sh:40.0, rw:14204, rh:10652},
+  {n:"Custom", custom:true}
+];
+const CUSTOM = "c" + (CAMERAS.length - 1);
+const $ = id => document.getElementById(id);
+
+// =================== pure engine ===================
+// ctx: {sensor:[w,h] mm (landscape), res:[w,h] px (landscape), subj:[w,h] cm, ov:0..0.9}
+// Far-field pinhole model: frame = sensor / focal × distance.
+const orientCtx = (ctx, o) => o === "landscape" ? ctx : {...ctx, sensor:[ctx.sensor[1],ctx.sensor[0]], res:[ctx.res[1],ctx.res[0]]};
+function plan(ctx, distMm, focal, o){
+  const {sensor, res, subj, ov} = orientCtx(ctx, o);
+  const cov = sensor.map(s => s / focal * distMm / 10);                     // cm
+  const ppiXY = cov.map((c,i) => res[i] / (c / CM_IN));
+  const step = cov.map(c => c * (1 - ov));
+  // 1e-9 stops float noise (3.0000000004) from adding a whole extra row
+  const shots = cov.map((c,i) => c >= subj[i] - 1e-9 ? 1 : Math.ceil((subj[i] - c) / step[i] - 1e-9) + 1);
+  return {distMm, focal, o, cov, step, ppi: ppiXY[0], ppiXY, shots, total: shots[0] * shots[1],
+          finalPx: subj.map((s,i) => s / CM_IN * ppiXY[i]), mag: sensor[0] / (cov[0] * 10)};
+}
+// pixels per sensor mm (same in both orientations), so these ignore orientation
+const pxPerMm = ctx => ctx.res[0] / ctx.sensor[0];
+const distFor  = (ctx, ppi, focal) => pxPerMm(ctx) * 25.4 * focal / ppi;
+const focalFor = (ctx, ppi, distMm) => ppi * distMm / (pxPerMm(ctx) * 25.4);
+// closest distance at which n frames still cover axis i: frame = subj / (1 + (n-1)(1-ov))
+function axisMin(ctx, i, n, focal, o){
+  const c = orientCtx(ctx, o);
+  return c.subj[i] / (1 + (n - 1) * (1 - c.ov)) * 10 * focal / c.sensor[i];
+}
+// distance rounding in the display unit: DOWN when the PPI must not drop, UP when the shot count must not grow
+const stepMm = u => u === "m" ? 10 : FT_MM / 100;
+const floorTo = (mm, u) => Math.floor(mm / stepMm(u) + 1e-9) * stepMm(u);
+const ceilTo  = (mm, u) => Math.ceil(mm / stepMm(u) - 1e-9) * stepMm(u);
+const gridClosest = (ctx, p, u) => ceilTo(Math.max(axisMin(ctx, 0, p.shots[0], p.focal, p.o), axisMin(ctx, 1, p.shots[1], p.focal, p.o)), u);
+
+// one row per grid: the closest distance that keeps it = the most PPI for that many shots
+function shotOptions(ctx, focal, o, u){
+  const best = new Map();
+  for(let n = 1; n <= 60; n++) for(const i of [0,1]){
+    const d = ceilTo(axisMin(ctx, i, n, focal, o), u);
+    if(d < 50) continue;
+    const p = plan(ctx, d, focal, o), key = p.shots.join("x");
+    if(!best.has(key) || d < best.get(key).distMm) best.set(key, p);
+  }
+  const rows = [...best.values()].sort((a,b) => b.distMm - a.distMm);
+  // same total at two distances (4×5 then 5×4): keep the closer, it gives more PPI
+  return rows.filter((p,i) => i === rows.length - 1 || rows[i+1].total > p.total);
+}
+
+// "24, 35, 24-70" -> [{f:24},{f:35},{lo:24,hi:70}]
+function parseLenses(s){
+  return s.split(/[,;\s]+/).filter(Boolean).map(t => {
+    const m = t.match(/^(\d+(?:\.\d+)?)(?:[-–](\d+(?:\.\d+)?))?(?:mm)?$/i);
+    if(!m) return null;
+    const a = +m[1], b = m[2] ? +m[2] : null;
+    return b && b !== a ? {lo:Math.min(a,b), hi:Math.max(a,b)} : (a > 0 ? {f:a} : null);
+  }).filter(Boolean);
+}
+// shortest owned focal length that reaches `need` (zooms can dial in exactly)
+function lensFor(lenses, need){
+  const opts = lenses.map(l => l.f ? (l.f >= need ? {f:l.f, label:`${l.f} mm`} : null)
+    : l.hi >= need ? {f:Math.max(l.lo, Math.ceil(need)), label:`${l.lo}–${l.hi} at ${Math.max(l.lo, Math.ceil(need))} mm`} : null).filter(Boolean);
+  return opts.sort((a,b) => a.f - b.f)[0] || null;
+}
+
+// =================== state ===================
+const DEFAULT_S = {subjUnit:"cm", distUnit:"m", orient:"landscape"};
+const S = {...DEFAULT_S};
+const FIELDS = ["subjW","subjH","dist","ppi","focal","minFocus","lenses","printW","printH","printPpi",
+  "ov","sensorW","sensorH","resW","resH","presetName"];
+const DEFAULTS = Object.fromEntries(FIELDS.map(f => [f, $(f).value]));
+const LS_PRESETS = "tpcal.presets.v1", LS_STATE = "tpcal.state.v3";
+const loadPresets = () => { try { return JSON.parse(localStorage.getItem(LS_PRESETS)) || []; } catch(e){ return []; } };
+const savePresets = p => localStorage.setItem(LS_PRESETS, JSON.stringify(p));
+
+function saveState(){
+  try { localStorage.setItem(LS_STATE, JSON.stringify({S, usePrint:$("usePrint").checked, preset:$("camPreset").value,
+    v:Object.fromEntries(FIELDS.map(f => [f, $(f).value]))})); } catch(e){}
+}
+function loadState(){
+  try {
+    const st = JSON.parse(localStorage.getItem(LS_STATE)); if(!st) return null;
+    FIELDS.forEach(f => { if(typeof st.v?.[f] === "string") $(f).value = st.v[f]; });
+    Object.keys(DEFAULT_S).forEach(k => { if(st.S?.[k]) S[k] = st.S[k]; });
+    $("usePrint").checked = !!st.usePrint;
+    return st.preset;
+  } catch(e){ return null; }
+}
+
+// =================== camera presets ===================
+function matchCamera(){
+  const i = CAMERAS.findIndex(c => !c.custom && c.sw == $("sensorW").value && c.sh == $("sensorH").value
+    && c.rw == $("resW").value && c.rh == $("resH").value);
+  return i < 0 ? CUSTOM : "c" + i;
+}
+function fillCamPreset(selected){
+  const sel = $("camPreset"), saved = loadPresets();
+  sel.innerHTML = "";
+  CAMERAS.forEach((c,i) => sel.add(new Option(c.n, "c"+i)));
+  if(saved.length){
+    const g = document.createElement("optgroup"); g.label = "Saved";
+    saved.forEach((p,i) => g.appendChild(new Option(p.name, "s"+i)));
+    sel.appendChild(g);
+  }
+  sel.value = selected && [...sel.options].some(o => o.value === selected) ? selected : matchCamera();
+  $("delPreset").disabled = sel.value[0] !== "s";
+}
+$("camPreset").addEventListener("change", e => {
+  const v = e.target.value;
+  $("delPreset").disabled = v[0] !== "s";
+  const c = v[0] === "c" ? CAMERAS[+v.slice(1)] : loadPresets()[+v.slice(1)];
+  if(!c || c.custom){ $("sensorBox").open = true; return render(); }
+  $("sensorW").value = c.sw; $("sensorH").value = c.sh; $("resW").value = c.rw; $("resH").value = c.rh;
+  if(v[0] === "s"){
+    if(c.focal > 0) $("focal").value = c.focal;
+    if(c.minFocus > 0) $("minFocus").value = +(c.minFocus / (S.distUnit === "m" ? 1000 : FT_MM)).toFixed(2);
+    $("presetName").value = c.name;
+  }
+  render();
+});
+$("savePreset").onclick = () => {
+  const name = $("presetName").value.trim();
+  if(!name){ $("presetName").focus(); $("presetName").placeholder = "Name the preset first"; return; }
+  const p = loadPresets().filter(x => x.name !== name);
+  p.push({name, sw:num("sensorW"), sh:num("sensorH"), rw:num("resW"), rh:num("resH"), focal:num("focal"),
+          minFocus:num("minFocus") * (S.distUnit === "m" ? 1000 : FT_MM)});
+  savePresets(p); fillCamPreset("s" + (p.length - 1)); render();
+};
+$("delPreset").onclick = () => {
+  const v = $("camPreset").value; if(v[0] !== "s") return;
+  const p = loadPresets(), gone = p[+v.slice(1)];
+  if(!confirm(`Delete preset "${gone.name}"?`)) return;
+  p.splice(+v.slice(1), 1); savePresets(p); fillCamPreset(); render();
+};
+["sensorW","sensorH","resW","resH"].forEach(id => $(id).addEventListener("input", () => {
+  $("camPreset").value = matchCamera(); $("delPreset").disabled = true;
+}));
+
+// =================== toggles + unit conversion ===================
+const num = id => { const v = $(id).value.trim(); return v === "" ? NaN : +v; };
+function convert(ids, k, d){ ids.forEach(id => { const v = num(id); if(Number.isFinite(v)) $(id).value = +(v * k).toFixed(d); }); }
+function setSeg(key, val){
+  const old = S[key]; S[key] = val;
+  if(key === "subjUnit" && old !== val) convert(["subjW","subjH","printW","printH"], val === "in" ? 1/CM_IN : CM_IN, 2);
+  if(key === "distUnit" && old !== val) convert(["dist","minFocus"], val === "ft" ? 1000/FT_MM : FT_MM/1000, 2);
+  document.querySelectorAll(`[data-seg="${key}"]`).forEach(b => b.setAttribute("aria-pressed", b.dataset.val === val));
+}
+// one click handler: segmented controls, orientation tiles, PPI chips, shot-option rows
+document.addEventListener("click", e => {
+  const seg = e.target.closest("[data-seg]");
+  if(seg){ setSeg(seg.dataset.seg, seg.dataset.val); return render(); }
+  const chip = e.target.closest("[data-ppi]");
+  if(chip){ $("ppi").value = chip.dataset.ppi; $("usePrint").checked = false; return render(); }
+  const row = e.target.closest("tr.pickable");
+  if(row){ $("dist").value = row.dataset.d; return render(); }
+});
+document.querySelectorAll("input").forEach(i => i.addEventListener("input", render));
+$("reset").onclick = () => {
+  FIELDS.forEach(f => $(f).value = DEFAULTS[f]);
+  $("usePrint").checked = false;
+  Object.keys(DEFAULT_S).forEach(k => { S[k] = DEFAULT_S[k]; setSeg(k, S[k]); });
+  fillCamPreset(); render();
+};
+
+// =================== read + validate ===================
+function readInputs(){
+  const errs = [];
+  const need = (id, label, ok = v => v > 0) => {
+    const v = num(id), bad = !ok(v);
+    $(id).setAttribute("aria-invalid", bad);
+    if(bad) errs.push(label);
+    return v;
+  };
+  const k = S.subjUnit === "cm" ? 1 : CM_IN, dk = S.distUnit === "m" ? 1000 : FT_MM;
+  const ctx = {
+    sensor: [need("sensorW","sensor width"), need("sensorH","sensor height")],
+    res:    [need("resW","pixels wide"), need("resH","pixels high")],
+    subj:   [need("subjW","subject width") * k, need("subjH","subject height") * k],
+    ov:     need("ov","overlap (0–80%)", v => v >= 0 && v <= 80) / 100,
+  };
+  const r = {ctx, distMm: need("dist","distance") * dk, focal: need("focal","lens")};
+  ["printW","printH","printPpi","ppi"].forEach(id => $(id).setAttribute("aria-invalid", false));
+  if($("usePrint").checked){
+    const pw = need("printW","print width") * k, ph = need("printH","print height") * k, pp = need("printPpi","print PPI");
+    r.repro = [pw / ctx.subj[0], ph / ctx.subj[1]];
+    r.need = pp * Math.max(...r.repro);            // fill the print on both axes
+  } else r.need = need("ppi","PPI you need");
+  const mf = num("minFocus");
+  $("minFocus").setAttribute("aria-invalid", mf < 0);
+  r.minFocusMm = mf > 0 ? mf * dk : 0;
+  return {r, errs};
+}
+
+// =================== formatting ===================
+const fmt = (v,d=1) => Number.isFinite(v) ? v.toFixed(d) : "—";
+const fmtLen = cm => S.subjUnit === "cm" ? fmt(cm,1) + " cm" : fmt(cm / CM_IN, 2) + " in";
+const distVal = mm => (mm / (S.distUnit === "m" ? 1000 : FT_MM)).toFixed(2);   // mm already on the unit grid
+const fmtDist = mm => distVal(mm) + " " + S.distUnit;
+const fmtFocal = f => fmt(f, f % 1 ? 1 : 0) + " mm";
+const grid = p => `${p.total} shot${p.total > 1 ? "s" : ""} (${p.shots[0]}×${p.shots[1]})`;
+const esc = s => String(s).replace(/[&<>"]/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch]));
+
+// =================== render ===================
+let last = null;   // plan shown, for export
+function render(){
+  document.querySelectorAll(".subjU").forEach(e => e.textContent = S.subjUnit);
+  document.querySelectorAll(".distU").forEach(e => e.textContent = S.distUnit);
+  const usePrint = $("usePrint").checked;
+  $("printBox").hidden = !usePrint;
+  $("ppi").disabled = usePrint;
+  const lenses = parseLenses($("lenses").value);
+  $("lenses").setAttribute("aria-invalid", $("lenses").value.trim() !== "" && !lenses.length);
+  $("focalList").innerHTML = [...new Set(lenses.flatMap(l => l.f ? [l.f] : [l.lo, l.hi]))].map(f => `<option value="${f}">`).join("");
+
+  const sel = $("camPreset").selectedOptions[0];
+  $("camSpec").textContent = `${$("sensorW").value} × ${$("sensorH").value} mm · ${$("resW").value} × ${$("resH").value} px`
+    + (sel && sel.value === CUSTOM ? " · edit under Sensor and presets" : "");
+
+  const {r, errs} = readInputs();
+  saveState();
+  if(errs.length) return showInvalid(`Enter a valid ${errs.join(", ")}.`);
+  const {ctx, distMm, focal, need, minFocusMm} = r, u = S.distUnit, o = S.orient;
+
+  if(usePrint){
+    $("ppi").value = Math.round(need);
+    const rr = Math.max(...r.repro);
+    $("printRatio").textContent = `${Math.abs(rr-1) < 0.005 ? "1:1" : rr >= 1 ? fmt(rr,2) + "× enlargement" : fmt(1/rr,2) + "× reduction"}: capture needs ${Math.round(need)} PPI at the subject.`;
+  } else $("printRatio").textContent = "";
+  document.querySelectorAll("[data-ppi]").forEach(b => b.setAttribute("aria-pressed", !usePrint && +b.dataset.ppi === need));
+
+  const here = plan(ctx, distMm, focal, o);
+  const tDist = floorTo(distFor(ctx, need, focal), u);
+  const target = plan(ctx, tDist, focal, o);
+  const works = here.ppi >= need - 1e-9;
+  const shown = works ? here : target;
+  if(![here.total, target.total, tDist].every(Number.isFinite) || shown.total > 1e6 || tDist <= 0)
+    return showInvalid("These values give no usable plan. Check for extreme numbers.");
+  last = shown;
+  const closest = gridClosest(ctx, shown, u), cp = plan(ctx, closest, focal, o);
+  const alt = [];
+
+  if(works){
+    $("answer").className = "card answer go";
+    $("verdict").textContent = "✓ Works from here";
+    $("headline").textContent = grid(here);
+    $("subline").textContent = `${Math.round(here.ppi)} PPI at ${fmtDist(distMm)}`;
+    $("range").innerHTML = closest < distMm - 1
+      ? `Same ${here.total} shots down to <b>${fmtDist(closest)}</b>, up to <b>${Math.round(cp.ppi)} PPI</b>.` : "";
+    if(target.total < here.total)
+      alt.push(`<span>Fewer shots: step back to <b>${fmtDist(tDist)}</b> → ${grid(target)} at ${Math.round(target.ppi)} PPI.</span>`);
+  } else {
+    $("answer").className = "card answer move";
+    $("verdict").textContent = `⚠ Too far for ${Math.round(need)} PPI`;
+    $("headline").textContent = `Move to ${fmtDist(tDist)}`;
+    $("subline").textContent = `${grid(target)} at ${Math.round(target.ppi)} PPI`;
+    $("range").innerHTML = closest < tDist - 1
+      ? `Anywhere <b>${distVal(closest)}–${fmtDist(tDist)}</b> keeps ${target.total} shots. Closer end: <b>${Math.round(cp.ppi)} PPI</b>.` : "";
+    alt.push(`<span>Staying at ${fmtDist(distMm)}: <b>${Math.round(here.ppi)} PPI</b>, ${grid(here)}.</span>`);
+    const fNeed = focalFor(ctx, need, distMm), own = lensFor(lenses, fNeed);
+    if(own){
+      const lp = plan(ctx, distMm, own.f, o);
+      alt.push(`<span>Can't get closer? Your <b>${esc(own.label)}</b> gives ${Math.round(lp.ppi)} PPI from ${fmtDist(distMm)}, ${grid(lp)}.</span>`);
+    } else
+      alt.push(`<span>Can't get closer? You'd need a <b>${Math.ceil(fNeed)} mm</b> lens to reach ${Math.round(need)} PPI from ${fmtDist(distMm)}.</span>`);
+  }
+  if(minFocusMm && shown.distMm < minFocusMm)
+    alt.push(`<span class="bad">⚠ ${fmtDist(shown.distMm)} is inside the lens's ${fmtDist(minFocusMm)} minimum focus. Use a longer lens.</span>`);
+  $("alt").innerHTML = alt.join(""); $("alt").hidden = !alt.length;
+
+  // both orientations from the same distance (same PPI), so shot counts compare directly
+  const both = ["landscape","portrait"].map(oo => plan(ctx, shown.distMm, focal, oo));
+  const fewest = Math.min(...both.map(p => p.total));
+  $("orients").innerHTML = both.map(p => `<button data-seg="orient" data-val="${p.o}" aria-pressed="${p.o === o}">
+      <small>${p.o === "landscape" ? "Landscape" : "Portrait"}</small><b>${grid(p)}</b>
+      <small>up to ${Math.round(plan(ctx, gridClosest(ctx, p, u), focal, p.o).ppi)} PPI</small>
+      ${p.total === fewest && both[0].total !== both[1].total ? `<span class="fewer">Fewer shots</span>` : ""}</button>`).join("");
+  $("svgBox").innerHTML = svgMarkup(ctx, shown);
+
+  renderLadder(ctx, here, need, focal, minFocusMm);
+  renderDetails(ctx, shown, usePrint ? num("printPpi") : 300);
+  renderWarnings(ctx, shown, r);
+  $("summary").textContent = `${grid(shown)} · ${Math.round(shown.ppi)} PPI · ${fmtFocal(focal)} · ${fmtDist(shown.distMm)}`;
+}
+
+function showInvalid(text){
+  last = null;
+  $("answer").className = "card answer";
+  $("verdict").textContent = "";
+  $("headline").textContent = "Can't calculate";
+  $("subline").textContent = text;
+  ["range","alt","svgBox","ladder","orients","warnings"].forEach(id => $(id).innerHTML = "");
+  document.querySelectorAll("table.kv td:last-child").forEach(td => td.textContent = "—");
+  $("summary").textContent = "Check highlighted fields";
+}
+
+function renderLadder(ctx, here, need, focal, minFocusMm){
+  let rows = shotOptions(ctx, focal, here.o, S.distUnit);
+  const first = rows.findIndex(p => p.ppi >= need - 1e-9);
+  const from = Math.max(0, (first < 0 ? rows.length : first) - 3);
+  rows = rows.slice(from, from + 8);
+  const hereKey = here.shots.join("x"), fewest = rows.find(p => p.ppi >= need - 1e-9);
+  $("ladder").innerHTML = `<tr><th>Shots</th><th>Get as close as</th><th>PPI</th></tr>` + rows.map(p => {
+    const tags = [];
+    if(p.shots.join("x") === hereKey) tags.push("you");
+    if(p === fewest) tags.push(`fewest for ${Math.round(need)}`);
+    if(minFocusMm && p.distMm < minFocusMm) tags.push("too close");
+    return `<tr class="pickable ${p === fewest ? "target" : ""} ${p.ppi < need - 1e-9 ? "under" : ""}" data-d="${distVal(p.distMm)}">
+      <td>${grid(p)}${tags.map(t => `<span class="tag">${t}</span>`).join("")}</td>
+      <td><button class="linkbtn" aria-label="Plan from ${fmtDist(p.distMm)}">${fmtDist(p.distMm)}</button></td>
+      <td>${Math.round(p.ppi)}</td></tr>`;
+  }).join("");
+}
+
+function renderDetails(ctx, p, outPpi){
+  const res = orientCtx(ctx, p.o).res;
+  $("rDist").textContent  = fmtDist(p.distMm);
+  $("rFocal").textContent = fmtFocal(p.focal) + " · " + p.o;
+  $("rPpi").textContent   = fmt(p.ppi,0) + " PPI";
+  $("rMag").textContent   = p.mag >= 1 ? `${fmt(p.mag,2)}:1` : `1:${fmt(1/p.mag,1)}`;
+  $("rCov").textContent   = fmtLen(p.cov[0]) + " × " + fmtLen(p.cov[1]);
+  $("rStep").textContent  = fmtLen(p.step[0]) + " × " + fmtLen(p.step[1]);
+  $("rPx").textContent    = `${Math.round(p.finalPx[0]).toLocaleString()} × ${Math.round(p.finalPx[1]).toLocaleString()} px (${fmt(p.finalPx[0]*p.finalPx[1]/1e6,0)} MP)`;
+  $("rPrintLbl").textContent = `Print size @${fmt(outPpi,0)} PPI`;
+  $("rPrint").textContent = fmtLen(p.finalPx[0]/outPpi*CM_IN) + " × " + fmtLen(p.finalPx[1]/outPpi*CM_IN);
+  $("rTotal").textContent = `${p.total} frames · ${fmt(p.total*res[0]*res[1]/1e6,0)} MP`;
+}
+
+function renderWarnings(ctx, p, r){
+  const w = [];
+  if(p.distMm < 10 * p.focal)
+    w.push(["Close-up estimate.", "Under 10× the focal length, real framing can differ by 10% or more. Measure a test frame first."]);
+  if(p.total > 200) w.push(["Long session.", `${p.total} frames. A shorter lens or lower PPI cuts this.`]);
+  if(ctx.ov < 0.15) w.push(["Low overlap.", "Under 15% often fails to stitch on flat, low-texture subjects."]);
+  if(r.repro && Math.abs(r.repro[0] - r.repro[1]) > 0.01)
+    w.push(["Print aspect differs from subject.", `Width ${fmt(r.repro[0],2)}× vs height ${fmt(r.repro[1],2)}×. Planned for the larger; the print will crop.`]);
+  if(Math.abs(p.ppiXY[0] / p.ppiXY[1] - 1) > 0.02)
+    w.push(["Sensor and pixel aspect differ.", `Horizontal ${fmt(p.ppiXY[0],0)} PPI vs vertical ${fmt(p.ppiXY[1],0)}. Check sensor size.`]);
+  $("warnings").innerHTML = w.map(([t,d]) => `<div class="msg warn"><b>${esc(t)}</b>${esc(d)}</div>`).join("");
+}
+
+// =================== grid diagram ===================
+function centres(ctx, p, axis){
+  const S_ = orientCtx(ctx, p.o).subj[axis], n = p.shots[axis], c = p.cov[axis], step = p.step[axis];
+  const start = (S_ - (c + (n - 1) * step)) / 2;        // centre the grid, symmetric bleed
+  return Array.from({length:n}, (_,i) => start + c/2 + i*step);
+}
+function svgMarkup(ctx, p){
+  if(p.total > 2500) return `<p class="mini">${p.total} frames: too many to draw.</p>`;
+  const subj = ctx.subj, cx = centres(ctx,p,0), cy = centres(ctx,p,1), pad = Math.max(...subj) * 0.05;
+  const minX = Math.min(0, cx[0]-p.cov[0]/2) - pad, maxX = Math.max(subj[0], cx.at(-1)+p.cov[0]/2) + pad;
+  const minY = Math.min(0, cy[0]-p.cov[1]/2) - pad, maxY = Math.max(subj[1], cy.at(-1)+p.cov[1]/2) + pad;
+  const k = 700 / (maxX - minX), X = v => ((v-minX)*k).toFixed(1), Y = v => ((v-minY)*k).toFixed(1), L = v => (v*k).toFixed(1);
+  const out = [`<svg viewBox="0 0 700 ${((maxY-minY)*k).toFixed(0)}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Shot grid ${p.shots[0]} by ${p.shots[1]} over the subject">`];
+  for(const y of cy) for(const x of cx)
+    out.push(`<rect class="tile" x="${X(x-p.cov[0]/2)}" y="${Y(y-p.cov[1]/2)}" width="${L(p.cov[0])}" height="${L(p.cov[1])}"/>`);
+  out.push(`<rect class="subj" x="${X(0)}" y="${Y(0)}" width="${L(subj[0])}" height="${L(subj[1])}"/>`);
+  const rr = Math.min(8, L(Math.min(...p.cov))/8);
+  cy.forEach((yy,j) => cx.forEach((xx,i) => {
+    const x = +X(xx), y = +Y(yy);
+    out.push(`<path class="aim" d="M${x-rr} ${y}H${x+rr}M${x} ${y-rr}V${y+rr}"/>`);
+    if(p.total <= 64) out.push(`<text class="lbl" x="${x}" y="${y-rr-3}" text-anchor="middle">${i+1},${j+1}</text>`);
+  }));
+  out.push(`</svg><p class="mini">Frame ${fmtLen(p.cov[0])} × ${fmtLen(p.cov[1])} · green = subject · crosses = aim points</p>`);
+  return out.join("");
+}
+
+// =================== export ===================
+function shotRows(ctx, p){
+  const cx = centres(ctx,p,0), cy = centres(ctx,p,1), rows = [["col","row","x_offset_cm","y_offset_cm","x_offset_in","y_offset_in"]];
+  cy.forEach((yy,j) => cx.forEach((xx,i) => {
+    const x = xx - ctx.subj[0]/2;            // + = camera right of subject centre
+    const y = ctx.subj[1]/2 - yy;            // + = camera above subject centre
+    rows.push([i+1, j+1, x.toFixed(2), y.toFixed(2), (x/CM_IN).toFixed(2), (y/CM_IN).toFixed(2)]);
+  }));
+  return rows;
+}
+const planLine = p => `${grid(p)} · ${p.o} · distance ${fmtDist(p.distMm)} · ${fmt(p.ppi,0)} PPI · ${fmtFocal(p.focal)} · frame ${fmtLen(p.cov[0])} × ${fmtLen(p.cov[1])} · overlap ${$("ov").value}%`;
+$("csv").onclick = () => {
+  if(!last) return;
+  const ctx = readInputs().r.ctx;
+  const blob = new Blob([`# ${planLine(last)}\n` + shotRows(ctx, last).map(r => r.join(",")).join("\n")], {type:"text/csv"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = "shot-map.csv"; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$("printMap").onclick = () => {
+  if(!last) return;
+  const w = window.open("", "_blank");
+  if(!w){ alert("Allow pop-ups for this page to print the map."); return; }
+  const ctx = readInputs().r.ctx, rows = shotRows(ctx, last);
+  w.document.write(`<title>Shot map</title><style>body{font:12px sans-serif;padding:20px;color:#000}
+    td,th{border:1px solid #999;padding:3px 6px;text-align:right}table{border-collapse:collapse}svg{max-width:100%;border:1px solid #999}
+    .subj{fill:none;stroke:#1d7a50;stroke-width:2}.tile{fill:rgba(10,111,214,.1);stroke:#0a6fd6}.aim{stroke:#b06a00;stroke-width:1.5}
+    .lbl{fill:#b06a00;font:11px monospace}.mini{color:#555}</style>
+    <h2>Shot map</h2><p>${planLine(last)}</p>${svgMarkup(ctx, last)}
+    <table><tr>${rows[0].map(h => `<th>${h}</th>`).join("")}</tr>
+    ${rows.slice(1).map(r => `<tr>${r.map(v => `<td>${v}</td>`).join("")}</tr>`).join("")}</table>`);
+  w.document.close(); w.print();
+};
+
+// =================== boot ===================
+const savedPreset = loadState();
+Object.keys(S).forEach(k => setSeg(k, S[k]));
+fillCamPreset(savedPreset);
+if($("usePrint").checked) $("moreOpts").open = true;
+render();
+
+// =================== self-check (console) ===================
+(function selfCheck(){
+  const ctx = {sensor:[35.9,23.9], res:[8256,5504], subj:[100,60], ov:.3};
+  // 50mm, 35.9mm sensor, 1000mm -> 71.8cm frame, 292 PPI
+  const a = plan(ctx, 1000, 50, "landscape");
+  console.assert(Math.abs(a.cov[0]-71.8) < 0.01 && Math.abs(a.ppi-292.07) < 0.1, "coverage/ppi", a);
+  // distance for a PPI round-trips
+  console.assert(Math.abs(plan(ctx, distFor(ctx, 450, 50), 50, "landscape").ppi - 450) < 1e-6, "distFor");
+  // portrait keeps PPI, swaps frame
+  const pt = plan(ctx, 1000, 50, "portrait");
+  console.assert(Math.abs(pt.ppi / a.ppi - 1) < 0.01 && Math.abs(pt.cov[1]-71.8) < 0.01, "portrait");
+  // 100cm subject, 30cm frame, 30% overlap -> 5; exact fit adds no shot
+  const n = s => plan({...ctx, subj:[s,10]}, 300, 35.9, "landscape").shots[0];
+  console.assert(n(100) === 5 && n(30) === 1 && n(51) === 2, "shot count", n(100), n(30), n(51));
+  // closest distance for a grid keeps that grid, and 1 cm closer adds shots
+  const g = gridClosest(ctx, a, "m"), gp = plan(ctx, g, 50, "landscape");
+  console.assert(gp.total === a.total && plan(ctx, g - 10, 50, "landscape").total > a.total, "gridClosest", g);
+  // rounding stays on the safe side
+  console.assert(floorTo(649.06, "m") === 640 && ceilTo(601, "m") === 610, "rounding");
+  console.assert(JSON.stringify(parseLenses("24, 35mm 24-70; x")) === '[{"f":24},{"f":35},{"lo":24,"hi":70}]', "lens parse");
+  console.assert(lensFor(parseLenses("24-70, 105, 120"), 82).f === 105 && lensFor(parseLenses("24-70, 105"), 58).f === 58
+    && lensFor(parseLenses("50"), 82) === null, "lensFor");
+})();
+</script>
+</body>
+</html>
