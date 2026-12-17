@@ -1,48 +1,73 @@
 # Multi-Shot Coverage Calculator
 
-Single static page. All math client-side.
+Plan a stitched multi-shot capture in seconds: enter your subject, how far you can be, the PPI you need and your lens. The calculator tells you how many shots to take, or how close to move.
 
-Live: https://tp-cal-multishot.shadow-knd-no2.workers.dev
+**[Open the calculator →](https://tp-cal-multishot.shadow-knd-no2.workers.dev)**
 
-## Deploy
+Built for conservators and heritage photographers. One web page, runs in your browser, no sign-up, nothing uploaded.
 
-```
-cd dist
-npx wrangler deploy
-```
+## What you get
 
-Edit `dist/index.html`, redeploy with the command above. `wrangler.jsonc` and
-`.assetsignore` in `dist/` keep the deployed manifest to just the page itself.
+- **A direct answer.** Either "Works from here: 16 shots at 479 PPI", or "Move to 0.64 m: 16 shots at 456 PPI".
+- **Free extra detail.** The distance range that keeps the same shot count, so you can step in for more PPI at no cost.
+- **Landscape vs portrait.** Both orientations side by side, with the one that needs fewer shots marked.
+- **A plan when you can't get closer.** The lens from your own kit that reaches your PPI from where you stand.
+- **Shot options.** For each shot count, the closest you can get before it goes up. Click a row to plan from it.
+- **A shot map.** Grid diagram with aim points, CSV export and a printable map for the session.
 
-Root `index.html` is the working copy — after editing it, copy into `dist/`
-before deploying:
+## How to use it
 
-```
-cp index.html dist/index.html
-```
+1. **Subject:** enter width × height (cm or in).
+2. **Plan:** enter how far you can be, pick the PPI you need, enter your lens.
+3. **Read the answer card.** Click a shot option or the other orientation to compare.
 
-## Planning model
+Your inputs save automatically in your browser. **Reset** brings back the defaults.
 
-Enter subject size, how far you can be, the PPI you need (150 web · 300 print · 450 analysis ·
-600 archival, or from a print size) and your lens. The answer card says either 'works from here'
-(shots + PPI) or 'move to X m', plus the distance range that keeps the same shot count, both
-orientations side by side, and which of your lenses works if you can't get closer.
-**Shot options** lists, per shot count, the closest distance before the count goes up (max PPI
-for those shots); click a row to plan from it. Distances are rounded down (to keep PPI) or up
-(to keep the shot count) to 1 cm / 0.01 ft. Inputs autosave in localStorage; Reset restores defaults.
+### PPI targets
+
+| PPI | Use |
+| --- | --- |
+| 150 | Web and screen |
+| 300 | Print |
+| 450 | Analysis: conservation sweet spot, sharper than 300 and lighter than 600 |
+| 600 | Archival |
+
+To work from a print size instead, open **More options → Set PPI from a print size**.
+
+## Accuracy
+
+- Distance runs from the subject to the camera's sensor-plane mark (⦵).
+- Distances are rounded to the safe side: down when your PPI must not drop, up when the shot count must not grow (1 cm or 0.01 ft).
+- The model is far-field. Under 10× the focal length (close-up and macro work), real framing can differ by 10% or more. The app warns you; measure a test frame before the full run.
+- Stitched size is approximate. It ignores stitch crop, distortion correction and alignment error.
 
 ## Formulas
 
-- frame coverage (cm) = sensor_mm / focal_mm × distance_mm / 10
-- effective PPI = res_px / (coverage_cm / 2.54)
-- step = coverage × (1 − overlap)
-- shots = ceil((subject − coverage) / step) + 1  *(with 1e-9 tolerance for float noise)*
-- closest distance for n frames on an axis: frame = subject / (1 + (n−1)(1−overlap))
-- stitched px = subject_in × effective PPI  *(approximate — ignores stitch crop and distortion correction)*
-- print-size mode: reproduction ratio = print_dim / subject_dim; required capture
-  PPI at the subject = print_PPI × max(ratio_w, ratio_h) (2× enlargement needs 2× the capture PPI)
-- far-field model: under 10× focal distance the app warns framing may be off by 10%+
+| Quantity | Formula |
+| --- | --- |
+| Frame width (cm) | sensor_mm ÷ focal_mm × distance_mm ÷ 10 |
+| Effective PPI | pixels ÷ (frame_cm ÷ 2.54) |
+| Step between shots | frame × (1 − overlap) |
+| Shots per axis | ⌈(subject − frame) ÷ step⌉ + 1 |
+| Closest distance for *n* shots | the distance where frame = subject ÷ (1 + (n − 1)(1 − overlap)) |
+| Capture PPI from a print | print PPI × max(print ÷ subject, per axis) |
 
-Note: the original spec's `× 2` in the coverage line contradicts the core-engine
-formula and is geometrically wrong (`sensor/focal × distance` is already the full
-frame width via similar triangles). Dropped it.
+## Development
+
+Everything lives in `index.html`: HTML, CSS and JavaScript, no build step. Design rules for contributors and AI agents are in [AGENTS.md](AGENTS.md).
+
+Built-in self-checks run on page load; failures show in the browser console.
+
+### Deploy to Cloudflare Workers
+
+Copy the working file into `dist/`, then deploy:
+
+```bash
+cp index.html dist/index.html
+```
+
+```bash
+cd dist && npx wrangler deploy
+```
+
+`dist/wrangler.jsonc` and `dist/.assetsignore` keep the deployment to the page itself.
